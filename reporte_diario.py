@@ -60,6 +60,29 @@ def armar(ml):
     p7 = suma(ahora - timedelta(days=14), ahora - timedelta(days=7))
     ayer = suma(hoy0 - timedelta(days=1), hoy0)
 
+    # ---------------------------------------------------------------- embudo
+    # Visitas de toda la cuenta por día (una sola llamada) contra unidades
+    # vendidas: si cae la conversión y no las visitas, el problema está en la
+    # ficha o el precio; si caen las visitas, en la exposición.
+    def unidades(desde, hasta):
+        tot = 0
+        for o in ok:
+            f = datetime.fromisoformat(o["date_created"]).replace(tzinfo=None)
+            if desde <= f < hasta:
+                tot += sum(i["quantity"] for i in o["order_items"])
+        return tot
+
+    try:
+        tw = ml.get(f"/users/{ml.user_id}/items_visits/time_window", last=14,
+                    unit="day")
+        dias_v = sorted(tw.get("results") or [], key=lambda x: x["date"])
+        vis_u7 = sum(x["total"] for x in dias_v[-7:])
+        vis_p7 = sum(x["total"] for x in dias_v[:-7])
+    except Exception:  # noqa: BLE001
+        vis_u7 = vis_p7 = 0
+    un_u7 = unidades(hoy0 - timedelta(days=7), hoy0)
+    un_p7 = unidades(hoy0 - timedelta(days=14), hoy0 - timedelta(days=7))
+
     # ----------------------------------------------------------------- stock
     vend = defaultdict(int)
     for o in ok:
@@ -93,6 +116,22 @@ def armar(ml):
                             principal[1]))
     alertas.sort()
 
+    # --------------------------------------------------------------- buy box
+    # Publicaciones de catálogo que vendieron en 14 días y hoy NO ganan la
+    # página. No se baja nada solo: el piso de ERPA lo decide Mariano.
+    perdidas = []
+    for item, q in sorted(vend.items(), key=lambda x: -x[1]):
+        b = det.get(item) or {}
+        if not b.get("catalog_listing") or b.get("status") != "active" or q < 3:
+            continue
+        try:
+            r = ml.get(f"/items/{item}/price_to_win", version="v2")
+        except Exception:  # noqa: BLE001
+            continue
+        if r.get("status") == "competing":
+            perdidas.append((q / 14, b.get("title", ""), item,
+                             r.get("current_price"), r.get("price_to_win")))
+
     # ------------------------------------------------------------ preguntas
     q = ml.get("/questions/search", seller_id=ml.user_id, status="UNANSWERED",
                limit=50)
@@ -120,7 +159,8 @@ def armar(ml):
     rep = (ml.get("/users/me").get("seller_reputation") or {})
     m = rep.get("metrics") or {}
 
-    return dict(u7=u7, p7=p7, ayer=ayer, alertas=alertas, preguntas=preguntas,
+    return dict(vis_u7=vis_u7, vis_p7=vis_p7, un_u7=un_u7, un_p7=un_p7,
+                perdidas=perdidas, u7=u7, p7=p7, ayer=ayer, alertas=alertas, preguntas=preguntas,
                 vencen=sorted(vencen), nivel=rep.get("level_id"),
                 reclamos=(m.get("claims") or {}).get("rate"),
                 demoras=(m.get("delayed_handling_time") or {}).get("rate"))
@@ -138,12 +178,26 @@ def html(d):
     preg = "".join(
         f"<li>{f:%d/%m %H:%M} · <a href='https://articulo.mercadolibre.com.ar/{i[:3]}-{i[3:]}'>{i}</a>: "
         f"{escape(t[:140])}</li>" for f, i, t in d["preguntas"]) or "<li>Ninguna.</li>"
+    conv_u = d["un_u7"] / d["vis_u7"] if d["vis_u7"] else 0
+    conv_p = d["un_p7"] / d["vis_p7"] if d["vis_p7"] else 0
+    var_v = (d["vis_u7"] / d["vis_p7"] - 1) if d["vis_p7"] else 0
+    embudo = (f"<p>Visitas 7 días <b>{d['vis_u7']:,}</b> ({var_v:+.0%}) · unidades "
+              f"<b>{d['un_u7']:,}</b> · conversión <b>{conv_u:.1%}</b> "
+              f"(antes {conv_p:.1%})</p>").replace(",", ".")
+    bb = "".join(
+        f"<li>{escape(t[:60])} · vendía {v:.1f}/día · estamos a {_pesos(c or 0)} y "
+        f"ML pide {_pesos(w or 0)} · {i}</li>"
+        for v, t, i, c, w in d["perdidas"][:15]) or "<li>Ninguna: ganamos todas las páginas que venden.</li>"
     prom = "".join(f"<li><b>{f:%d/%m}</b> · {escape(n)} ({c})</li>"
                    for f, n, c in d["vencen"]) or "<li>Ninguna en 7 días.</li>"
     return f"""
 <div style="font-family:Arial,sans-serif;font-size:14px;color:#222;max-width:760px">
 <h2 style="margin-bottom:4px">CRAFTERS en ML · {datetime.now():%d/%m}</h2>
 <p>Últimos 7 días <b>{_pesos(d['u7'])}</b> ({var:+.0%} contra los 7 anteriores) · ayer {_pesos(d['ayer'])}</p>
+{embudo}
+<h3>Páginas de catálogo que vendían y hoy NO ganamos ({len(d['perdidas'])})</h3>
+<p style="color:#666;margin-top:0">Un competidor nos pasó. No se baja solo: el piso de ERPA lo decidís vos. Las 15 que más vendían.</p>
+<ul>{bb}</ul>
 <h3>Se agota (stock para menos de {DIAS_ALERTA} días al ritmo de las últimas 2 semanas)</h3>
 <table cellpadding=4 style="border-collapse:collapse;font-size:13px">
 <tr style="background:#eee"><th>Alcanza</th><th>Producto</th><th>Stock</th><th>Ritmo</th><th>Publicación</th></tr>
@@ -166,6 +220,7 @@ def main():
         print("Generado (sin mail).")
         return 0
     asunto = (f"CRAFTERS ML {datetime.now():%d/%m}: {len(d['alertas'])} se agotan, "
+              f"{len(d['perdidas'])} páginas perdidas, "
               f"{len(d['preguntas'])} preguntas esperando")
     ok, det = correo.enviar(asunto, cuerpo, para=PARA)
     print("Mail enviado." if ok else f"Mail NO enviado: {det[:80]}")
