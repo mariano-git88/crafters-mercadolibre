@@ -114,8 +114,15 @@ def _nombre(titulo, unidades):
     ML contesta `family_name.length_invalid` sin decir cual es el limite.
     """
     sufijo = f" Pack {unidades} Unidades"
-    return (" ".join(titulo.split())[:LARGO_NOMBRE - len(sufijo)].strip()
-            + sufijo)
+    lugar = LARGO_NOMBRE - len(sufijo)
+    palabras, base = " ".join(titulo.split()).split(" "), ""
+    # Se corta por palabra entera: cortar por caracteres dejó 21 títulos con
+    # "Ventan", "Pu" y "Tra" (07/12/2026), que además no matchean la búsqueda.
+    for w in palabras:
+        if len(base) + len(w) + (1 if base else 0) > lugar:
+            break
+        base = f"{base} {w}".strip()
+    return base + sufijo
 
 
 def _attr(item, cual):
