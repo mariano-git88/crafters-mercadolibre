@@ -42,6 +42,8 @@ Reglas, todas obligatorias:
 - Nada que cambie con el tiempo: precio, stock, cuotas, envío, plazos, promociones, "tenemos".
 - Si dos respuestas se contradicen sobre un dato, no uses ese dato.
 - Fusioná preguntas repetidas en una sola. Máximo 6 preguntas, las más útiles para decidir la compra.
+  No rellenes: si hay 2 útiles, devolvé 2. Si una respuesta habla de OTRO producto (otro modelo,
+  otra medida), no la uses para este.
 - Preguntas cortas en primera persona del comprador ("¿Sirve para...?"). Respuestas de 1 o 2
   frases, en castellano rioplatense, sin saludos, sin "gracias", sin firma, sin emojis.
 - Si no hay al menos 2 preguntas útiles, devolvé la lista vacía."""
@@ -92,6 +94,58 @@ def redactar(cliente, titulo, descripcion, qa):
     return json.loads(next((b.text for b in resp.content if b.type == "text"), "{}"))
 
 
+VERIFICAR = """Te paso preguntas frecuentes redactadas para una ficha y las FUENTES (respuestas reales
+de la empresa y la descripción). Para cada pregunta frecuente decidí si TODO lo que afirma la
+respuesta está dicho en las fuentes, sobre ESTE producto (no sobre otro que se mencione de pasada).
+Si está soportada, copiá en `cita` un fragmento LITERAL de las fuentes (8 a 40 palabras, copiado
+tal cual, sin cambiar ni una letra) que lo respalde. Si algo de la respuesta no está en las
+fuentes, o la fuente habla de otro producto, marcá soportada=false."""
+
+ESQUEMA_V = {
+    "type": "object",
+    "properties": {"chequeos": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"indice": {"type": "integer"}, "soportada": {"type": "boolean"},
+                       "cita": {"type": "string"}},
+        "required": ["indice", "soportada", "cita"], "additionalProperties": False}}},
+    "required": ["chequeos"], "additionalProperties": False,
+}
+
+
+def _norm(t):
+    import re
+    return re.sub(r"\s+", " ", t.lower()).strip()
+
+
+def verificar(cliente, faq, fuentes):
+    """
+    Se queda solo con las que tienen una cita LITERAL de las fuentes. El 07/12
+    la primera pasada afirmó que el mosquitero de ventana (abrojo) "deja pasar
+    mascotas por su diseño magnético": eso era del de puerta, mencionado en
+    otra respuesta. Pedir que no invente no alcanza; se verifica la cita en
+    el código.
+    """
+    lista = "\n".join(f"[{i}] P: {f['pregunta']}\n    R: {f['respuesta']}" for i, f in enumerate(faq))
+    resp = cliente.messages.create(
+        model=MODELO, max_tokens=4096,
+        system=[{"type": "text", "text": VERIFICAR, "cache_control": {"type": "ephemeral"}}],
+        thinking={"type": "adaptive"},
+        output_config={"effort": "high", "format": {"type": "json_schema", "schema": ESQUEMA_V}},
+        messages=[{"role": "user", "content": f"PREGUNTAS FRECUENTES:\n{lista}\n\nFUENTES:\n{fuentes}"}])
+    if resp.stop_reason == "refusal":
+        return []
+    ch = json.loads(next((b.text for b in resp.content if b.type == "text"), "{}")).get("chequeos", [])
+    base = _norm(fuentes)
+    buenas = []
+    for c in ch:
+        i = c.get("indice")
+        if not isinstance(i, int) or not (0 <= i < len(faq)):
+            continue
+        if c.get("soportada") and len(c.get("cita", "")) >= 20 and _norm(c["cita"]) in base:
+            buenas.append({**faq[i], "cita": c["cita"]})
+    return buenas
+
+
 def componer(descripcion, faq):
     base = descripcion.split(MARCA)[0].rstrip()
     bloque = "\n".join(f"¿{f['pregunta'].strip('¿? ')}?\n{f['respuesta'].strip()}\n" for f in faq)
@@ -127,7 +181,9 @@ def borradores(ml, n=20):
         if len(qa) < 3:
             continue
         r = redactar(cliente, b["title"], desc, qa)
-        if len(r.get("faq") or []) < 2:
+        fuentes = desc + "\n" + "\n".join(f"P: {q}\nR: {a}" for q, a in qa[:60])
+        r["faq"] = verificar(cliente, r.get("faq") or [], fuentes)
+        if len(r["faq"]) < 2:
             continue
         salida.append({"item_id": item, "titulo": b["title"], "preguntas_usadas": len(qa),
                        "descripcion_anterior": desc, "faq": r["faq"],
@@ -141,7 +197,13 @@ def publicar(ml, borr):
     for f in borr:
         if not f.get("aprobada") or f.get("publicada"):
             continue
-        ml.put(f"/items/{f['item_id']}/description", {"plain_text": f["descripcion_nueva"]})
+        # Las de catálogo no dejan: "Description is not modifiable on catalog
+        # listing item". Se registra y se sigue con las demás.
+        try:
+            ml.put(f"/items/{f['item_id']}/description", {"plain_text": f["descripcion_nueva"]})
+        except Exception as e:  # noqa: BLE001
+            f["error"] = "catálogo: descripción no editable" if "catalog_listing" in str(e) else str(e)[:150]
+            continue
         f["publicada"] = datetime.now().isoformat(timespec="seconds")
         hechos += 1
     return hechos
