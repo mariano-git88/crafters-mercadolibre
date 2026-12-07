@@ -100,6 +100,59 @@ def competidores(ml, product_id):
     return r.get("results") or []
 
 
+_CATALOGO_PROPIO = None
+_IDS_PROPIOS = set()
+
+
+def _nuestras_de_catalogo(ml, product_id):
+    """Nuestras publicaciones de catálogo activas de ese producto."""
+    global _CATALOGO_PROPIO
+    if _CATALOGO_PROPIO is None:
+        from catalogo import cargar_catalogo
+        mapa = {}
+        for p in cargar_catalogo(ml):
+            _IDS_PROPIOS.add(p["id"])
+            cp = p.get("catalog_product_id")
+            if cp and p.get("catalog_listing") and p.get("status") == "active":
+                mapa.setdefault(cp, []).append(p["id"])
+        _CATALOGO_PROPIO = mapa
+    return _CATALOGO_PROPIO.get(product_id, [])
+
+
+def ganador_por_buybox(ml, product_id):
+    """
+    El ganador de la página de catálogo, leído de `price_to_win` de NUESTRA
+    publicación. Es el reemplazo desde que ML bloqueó `/products/{id}/items`
+    y `/items/{id}` de terceros (dic-2026): `price_to_win` sigue andando y
+    trae el precio del ganador.
+
+    Lo que se pierde: quién es el ganador (su publicación da 403) y cuántos
+    venden. Lo que se conserva: el precio a batir y si ganamos nosotros, que
+    es lo que usan las alertas.
+
+    Devuelve None si no tenemos publicación de catálogo de ese producto.
+    """
+    mejor = None
+    for iid in _nuestras_de_catalogo(ml, product_id):
+        try:
+            r = ml.get(f"/items/{iid}/price_to_win", version="v2")
+        except Exception:  # noqa: BLE001
+            continue
+        nuestro = r.get("current_price")
+        if not nuestro:
+            continue
+        # El ganador puede ser OTRA publicación nuestra (p. ej. la Premium).
+        somos = (r.get("status") == "winning" or
+                 (r.get("winner") or {}).get("item_id") in _IDS_PROPIOS)
+        ganador = (r.get("winner") or {}).get("price")
+        precio = nuestro if somos or not ganador else ganador
+        fila = {"mejor_precio": precio, "nuestro": nuestro, "somos": somos,
+                "ganador_item": (r.get("winner") or {}).get("item_id", "")}
+        if mejor is None or nuestro < mejor["nuestro"]:
+            mejor = fila
+    return mejor
+
+
 def analizar(ml, eans, callback=None, precios_lista=None):
     """
     Para cada EAN devuelve una fila con el mejor precio, quien lo tiene y
@@ -131,8 +184,21 @@ def analizar(ml, eans, callback=None, precios_lista=None):
                           "detalle": "El EAN no tiene producto en el catálogo de ML."})
             continue
 
-        items = competidores(ml, pid)
-        if not items:
+        try:
+            items, via = competidores(ml, pid), None
+        except CompetenciaBloqueada:
+            items, via = None, ganador_por_buybox(ml, pid)
+            if via is None:
+                filas.append({"ean": ean, "producto": nombre or "", "product_id": pid,
+                              "competidores": None, "mejor_precio": None,
+                              "mejor_vendedor": "", "reputacion": "",
+                              "nuestro_precio": None, "diferencia": None,
+                              "posicion": None, "estado": "sin_dato_ml",
+                              "detalle": ("ML ya no muestra quién vende cada producto, "
+                                          "y no tenemos publicación de catálogo de "
+                                          "este: no hay contra qué comparar.")})
+                continue
+        if via is None and not items:
             filas.append({"ean": ean, "producto": nombre or "", "product_id": pid,
                           "competidores": 0, "mejor_precio": None,
                           "mejor_vendedor": "", "reputacion": "",
@@ -141,8 +207,8 @@ def analizar(ml, eans, callback=None, precios_lista=None):
                           "detalle": "El producto existe pero nadie lo está vendiendo."})
             continue
 
-        con_precio = sorted((x for x in items if x.get("price")),
-                            key=lambda x: x["price"])
+        con_precio = (sorted((x for x in items if x.get("price")),
+                             key=lambda x: x["price"]) if via is None else [None])
         if not con_precio:
             filas.append({"ean": ean, "producto": nombre or "", "product_id": pid,
                           "competidores": len(items), "mejor_precio": None,
@@ -152,21 +218,30 @@ def analizar(ml, eans, callback=None, precios_lista=None):
                           "detalle": "Ninguna publicación informa precio."})
             continue
 
-        mejor = con_precio[0]
-        nick, rep = nickname(ml, mejor.get("seller_id"))
-
-        nuestras = [x for x in con_precio if x.get("seller_id") == ml.user_id]
-        nuestro = nuestras[0]["price"] if nuestras else None
-        posicion = (con_precio.index(nuestras[0]) + 1) if nuestras else None
-        diferencia = ((nuestro - mejor["price"]) / mejor["price"]
+        if via is None:
+            mejor = con_precio[0]
+            mejor_precio = mejor["price"]
+            nick, rep = nickname(ml, mejor.get("seller_id"))
+            nuestras = [x for x in con_precio if x.get("seller_id") == ml.user_id]
+            nuestro = nuestras[0]["price"] if nuestras else None
+            posicion = (con_precio.index(nuestras[0]) + 1) if nuestras else None
+            somos_nosotros = mejor.get("seller_id") == ml.user_id
+            n_competidores = len(con_precio)
+        else:
+            # Desde el Buy Box: no se sabe quién gana ni cuántos venden.
+            mejor_precio = via["mejor_precio"]
+            nick, rep = "otro vendedor (ganador del catálogo)", ""
+            nuestro = via["nuestro"]
+            somos_nosotros = via["somos"]
+            posicion = 1 if somos_nosotros else None
+            n_competidores = None
+        diferencia = ((nuestro - mejor_precio) / mejor_precio
                       if nuestro else None)
-
-        somos_nosotros = mejor.get("seller_id") == ml.user_id
 
         # ------------------------------------------- contra la lista propia
         # Para pasar al mas barato hay que quedar apenas debajo, no igual.
         lista = (precios_lista.get(str(ean).strip()) or {}).get("sugerido")
-        objetivo = mejor["price"] * 0.99 if not somos_nosotros else None
+        objetivo = mejor_precio * 0.99 if not somos_nosotros else None
         entra, desc_nec = lp.alcanza_con_descuento(lista, objetivo)
 
         if lista is None:
@@ -185,8 +260,8 @@ def analizar(ml, eans, callback=None, precios_lista=None):
             "ean": ean,
             "producto": (nombre or "")[:70],
             "product_id": pid,
-            "competidores": len(con_precio),
-            "mejor_precio": mejor["price"],
+            "competidores": n_competidores,
+            "mejor_precio": mejor_precio,
             "mejor_vendedor": "NOSOTROS" if somos_nosotros else nick,
             "reputacion": rep,
             "nuestro_precio": nuestro,
@@ -314,6 +389,11 @@ def monitorear(ml, eans=None, callback=None):
         # No se toca la planilla: reescribirla vacia borraba la comparacion.
         return {"alertas": [], "vigilados": 0, "bloqueado": True,
                 "error": f"MercadoLibre bloqueó la lista de competidores: {e}"}
+    if not (hoy["estado"] == "ok").any():
+        # Sin una sola medición no se toca la planilla: reescribirla vacía
+        # borraba la comparación contra la corrida anterior.
+        return {"alertas": [], "vigilados": 0, "bloqueado": True,
+                "error": "No se pudo medir ningún producto: la planilla quedó como estaba."}
     ahora = datetime.now().strftime("%Y-%m-%d %H:%M")
     alertas, filas = [], []
 

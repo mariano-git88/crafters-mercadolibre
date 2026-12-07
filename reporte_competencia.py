@@ -200,7 +200,8 @@ def armar_html(df, detalle, bajaron, perdimos):
     p.append(_tabla(somos_baratos.head(15).to_dict("records"), [
         ("Producto", lambda f: str(f["producto"])[:52]),
         ("Nuestro precio", lambda f: _pes(f["mejor_precio"]), "num"),
-        ("Competidores", lambda f: int(f["competidores"] or 0), "num")]))
+        ("Competidores", lambda f: (int(f["competidores"])
+                                     if pd.notna(f["competidores"]) else "—"), "num")]))
 
     if len(sin_publicar):
         p.append(f"<h2>No los publicamos en catálogo ({len(sin_publicar)})</h2>")
