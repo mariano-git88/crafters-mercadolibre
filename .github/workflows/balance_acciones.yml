@@ -1,0 +1,35 @@
+name: Balance de las acciones del 07/12
+
+# Viernes 12/12 y lunes 15/12/2026, 9 de Argentina: mail con el efecto de lo
+# hecho el 07/12 contra el resto del catálogo. El cron se repetiría otros
+# años: el paso chequea 2026.
+on:
+  schedule:
+    - cron: '0 12 12 12 *'
+    - cron: '0 12 15 12 *'
+  workflow_dispatch:
+
+jobs:
+  balance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Escribir los secrets
+        env:
+          SECRETS_TOML: ${{ secrets.CRAFTERS_SECRETS_TOML }}
+        run: |
+          mkdir -p .streamlit
+          printf '%s' "$SECRETS_TOML" > .streamlit/secrets.toml
+      - name: Mandar el balance
+        run: |
+          if [ "$(date -u +%Y)" != "2026" ] && [ "${{ github.event_name }}" = "schedule" ]; then exit 0; fi
+          python balance_acciones.py
+      - name: Limpiar credenciales
+        if: always()
+        run: rm -f .streamlit/secrets.toml
