@@ -1,0 +1,48 @@
+name: Agente de ventas (pasos fijos)
+
+# Cada 3 horas de 8 a 23 de Argentina (11, 14, 17, 20, 23 y 02 UTC).
+# Pasos fijos de agente/vuelta.py, elegidos por Mariano el 07/12/2026:
+# relámpagos con reglas, preguntas frecuentes en fichas y propuestas por mail.
+# Se apaga con activo = no en la hoja config_agente, o desactivando este
+# workflow. El repo es público: el log solo muestra si cada paso anduvo.
+on:
+  schedule:
+    - cron: '0 2,11,14,17,20,23 * * *'
+  workflow_dispatch:
+    inputs:
+      simular:
+        description: 'Solo simular'
+        type: boolean
+        default: true
+
+concurrency:
+  group: agente-ventas
+  cancel-in-progress: false
+
+jobs:
+  vuelta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Escribir los secrets
+        env:
+          SECRETS_TOML: ${{ secrets.CRAFTERS_SECRETS_TOML }}
+        run: |
+          mkdir -p .streamlit
+          printf '%s' "$SECRETS_TOML" > .streamlit/secrets.toml
+      - name: Vuelta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.simular }}" = "true" ]; then
+            python agente/vuelta.py --simular
+          else
+            python agente/vuelta.py
+          fi
+      - name: Limpiar credenciales
+        if: always()
+        run: rm -f .streamlit/secrets.toml
