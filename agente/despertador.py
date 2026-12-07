@@ -47,6 +47,14 @@ TAREAS = {
 }
 
 
+# Inputs del disparo a mano que hacen falta para que corra DE VERDAD: estos
+# workflows, disparados a mano, por defecto solo simulan.
+EXTRA = {
+    "agente_ventas.yml": ["-f", "simular=false"],
+    "navidad_traspaso.yml": ["-f", "aplicar=true"],
+}
+
+
 def pendientes(ahora, hechos):
     salida = []
     for wf, (dias, horas, fechas) in TAREAS.items():
@@ -82,7 +90,8 @@ def main():
         return 0
     repo = os.environ.get("GITHUB_REPOSITORY", "mariano-git88/crafters-mercadolibre")
     for wf, clave in lista:
-        r = subprocess.run(["gh", "workflow", "run", wf, "--repo", repo, "--ref", "main"],
+        extra = EXTRA.get(wf, [])
+        r = subprocess.run(["gh", "workflow", "run", wf, "--repo", repo, "--ref", "main", *extra],
                            capture_output=True, text=True)
         if r.returncode == 0:
             almacen.append_hoja(HOJA, COLS, [{"clave": clave, "disparado": ahora.strftime("%Y-%m-%d %H:%M")}])
