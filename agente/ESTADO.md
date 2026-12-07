@@ -10,7 +10,7 @@ fundimos". No preguntar salvo para subir presupuestos. **Nunca vender con pérdi
 ## Cómo está armado
 - `agente/vuelta.py` corre en GitHub Actions cada 3 h (8 a 23 AR) con las credenciales de ML.
   Hace: relámpagos con reglas, preguntas frecuentes en fichas, packs nuevos (activa solo con
-  margen ≥ 10%), ejecuta `agente/ordenes.json` y manda el mail **[CRAFTERS estado]** a Gmail.
+  margen ≥ 10%), ejecuta `agente/ordenes.json` y manda el mail **[CRAFTERS estado]** a Mariano (crafters.com.ar) con copia a su Gmail, que es lo que lee la nube.
 - La tarea en la nube NO tiene credenciales de ML: lee el mail de estado en Gmail, decide,
   escribe pedidos en `agente/ordenes.json`, mejora el código y hace push a main.
 - Reglas fijas (en el código, no se saltean): margen ≥ 0 con costo pleno + comisión + envío +

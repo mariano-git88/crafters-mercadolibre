@@ -145,7 +145,9 @@ def paso_packs(ml):
 
 
 ORDENES = Path(__file__).resolve().parent / "ordenes.json"
-ESTADO_PARA = ["marianopappalardo@gmail.com"]
+# A Mariano en crafters.com.ar (lo pidió el 07/12) y una copia a su Gmail con
+# alias "+estado": es la única casilla que ve la tarea en la nube.
+ESTADO_PARA = ["mariano@crafters.com.ar", "marianopappalardo+estado@gmail.com"]
 
 
 def paso_ordenes(ml):
