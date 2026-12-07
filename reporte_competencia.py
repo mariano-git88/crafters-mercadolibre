@@ -230,8 +230,20 @@ def main():
         return 0
 
     print(f"Comparando {len(eans)} contra el catálogo...")
-    df = comp.analizar(ml, eans,
-                       callback=lambda i, t, e: print(f"  {i}/{t}", end="\r"))
+    try:
+        df = comp.analizar(ml, eans,
+                           callback=lambda i, t, e: print(f"  {i}/{t}", end="\r"))
+    except comp.CompetenciaBloqueada:
+        # Desde dic-2026 ML niega la lista de competidores. Mejor un mail que
+        # lo diga que un reporte "sin cambios" que nadie puede distinguir.
+        print("MercadoLibre bloqueó la lista de competidores (403).")
+        if not sin_mail:
+            correo.enviar(
+                "Competencia — esta semana no hay reporte",
+                "<p>MercadoLibre dejó de mostrar por API qué vendedores "
+                "venden cada producto (responde 403 desde diciembre de 2026). "
+                "Sin ese dato el reporte saldría vacío, así que no se manda.</p>")
+        return 1
     print(" " * 40)
 
     bajaron, perdimos = comparar_con_anterior(df)

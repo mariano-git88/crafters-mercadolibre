@@ -77,11 +77,25 @@ def producto_de_ean(ml, ean):
     return res[0].get("id"), res[0].get("name")
 
 
+class CompetenciaBloqueada(RuntimeError):
+    """ML niega /products/{id}/items: no se puede ver a los competidores."""
+
+
 def competidores(ml, product_id):
-    """Publicaciones que venden ese producto de catalogo."""
+    """
+    Publicaciones que venden ese producto de catalogo.
+
+    Desde dic-2026 ML contesta 403 `PA_UNAUTHORIZED_RESULT_FROM_POLICIES` a
+    esta ruta, incluso para productos donde vendemos nosotros. Antes el error
+    se tragaba y volvia [], que se leia como "nadie lo vende": el monitor
+    salia en verde, sin datos, y reescribia su planilla vacia. Ahora un 403
+    corta con `CompetenciaBloqueada`.
+    """
     try:
         r = ml.get(f"/products/{product_id}/items")
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        if "403" in str(e):
+            raise CompetenciaBloqueada(str(e)[:200]) from e
         return []
     return r.get("results") or []
 
@@ -294,7 +308,12 @@ def monitorear(ml, eans=None, callback=None):
     if not eans:
         return {"alertas": [], "error": "No hay EAN cargados para monitorear."}
 
-    hoy = analizar(ml, eans, callback=callback)
+    try:
+        hoy = analizar(ml, eans, callback=callback)
+    except CompetenciaBloqueada as e:
+        # No se toca la planilla: reescribirla vacia borraba la comparacion.
+        return {"alertas": [], "vigilados": 0, "bloqueado": True,
+                "error": f"MercadoLibre bloqueó la lista de competidores: {e}"}
     ahora = datetime.now().strftime("%Y-%m-%d %H:%M")
     alertas, filas = [], []
 

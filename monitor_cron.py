@@ -32,7 +32,8 @@ def main():
     r = comp.monitorear(ml)
     if r.get("error"):
         print(r["error"])
-        return 0
+        # Bloqueado por ML: la corrida tiene que salir en rojo, no en verde.
+        return 1 if r.get("bloqueado") else 0
     print(f"vigilados: {r['vigilados']} | alertas nuevas: {len(r['alertas'])}")
     for a in r["alertas"]:
         print(f"  [{a['tipo']}] {a['producto'][:50]} — {a['detalle']}")
