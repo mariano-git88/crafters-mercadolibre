@@ -50,14 +50,36 @@ PISO_ERPA = 0.765
 DANSKA = {"MLA2112398803", "MLA2703786974"}
 
 
+RECHAZOS = "relampagos_rechazos"
+COLS_RECHAZOS = ["fecha", "item_id", "motivo"]
+DIAS_SIN_REINTENTAR = 7
+
+
 def paso_relampagos(ml):
+    """
+    ML rechaza ~25% con ERROR_CREDIBILITY_DISCOUNTED_PRICE (compara con el
+    historial de precio). Esas no se arreglan reintentando: se anotan en la
+    hoja privada `relampagos_rechazos` y se saltean 7 días. La primera vuelta
+    real (07/12) intentó 118 y entraron 4: el resto eran rechazos repetidos.
+    """
     plan = relampagos_auto.planear(ml)
+    limite = (datetime.now() - timedelta(days=DIAS_SIN_REINTENTAR)).strftime("%Y-%m-%d")
+    recientes = {f.get("item_id") for f in almacen.leer_hoja(RECHAZOS, COLS_RECHAZOS)
+                 if str(f.get("fecha", "")) >= limite}
+    plan.loc[(plan["accion"] == "alta") & plan["item_id"].isin(recientes), "accion"] = "rechazada hace poco"
     altas = plan[plan["accion"] == "alta"]
     if SIMULAR or not len(altas):
-        return f"relámpagos candidatas que cumplen: {len(altas)} (sin escribir)"
+        return f"relámpagos que cumplen: {len(altas)} (sin escribir; {len(recientes)} en espera por rechazo)"
     res = pc.aplicar(ml, plan, operador="agente", tope=TOPE_RELAMPAGOS)
     ok = int((res["resultado"] == "OK").sum()) if len(res) else 0
-    return f"relámpagos: {ok} anotadas de {len(res)} intentadas ({len(altas)} cumplían)"
+    if len(res):
+        rech = res[res["detalle"].fillna("").str.contains("CREDIBILITY|MINIMUM_DISCOUNT")]
+        if len(rech):
+            almacen.append_hoja(RECHAZOS, COLS_RECHAZOS, [
+                {"fecha": datetime.now().strftime("%Y-%m-%d"), "item_id": r["item_id"],
+                 "motivo": "credibilidad" if "CREDIBILITY" in r["detalle"] else "descuento mínimo"}
+                for _, r in rech.iterrows()])
+    return f"relámpagos: {ok} anotadas de {len(res)} intentadas ({len(recientes)} en espera por rechazo)"
 
 
 def paso_fichas(ml):
