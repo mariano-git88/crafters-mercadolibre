@@ -72,12 +72,16 @@ jobs:
       - name: Sincronizar ventas y responder preguntas, cada 15 minutos
         env:
           PRIVADO: ${{ github.event.repository.private }}
+          # El despertador dispara las demás tareas a su hora: el cron de
+          # GitHub en este repo casi no dispara (07/12/2026).
+          GH_TOKEN: ${{ github.token }}
         run: |
           MINUTOS=330
           if [ "$PRIVADO" = "true" ]; then MINUTOS=0; fi
           python bucle_cron.py --cada 15 --minutos "$MINUTOS" -- \
             "python stock_control.py --dias 3" \
-            "python preguntas_cron.py"
+            "python preguntas_cron.py" \
+            "python agente/despertador.py"
 
       - name: Limpiar credenciales
         if: always()
