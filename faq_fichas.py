@@ -152,7 +152,10 @@ def componer(descripcion, faq):
     return f"{base}\n\n{MARCA}\n\n{bloque}".strip()
 
 
-def borradores(ml, n=20):
+EXCLUIR = {"MLA2112398803", "MLA2703786974"}   # Danska: "dejemos como está"
+
+
+def borradores(ml, n=20, ya=()):
     import anthropic
     cliente = anthropic.Anthropic(api_key=preguntas._api_key())
     hasta = datetime.now()
@@ -169,7 +172,9 @@ def borradores(ml, n=20):
         if len(salida) >= n:
             break
         b = ml.get(f"/items/{item}")
-        if b.get("status") != "active":
+        if b.get("status") != "active" or b.get("catalog_listing"):
+            continue
+        if item in EXCLUIR or item in ya:
             continue
         try:
             desc = ml.get(f"/items/{item}/description").get("plain_text") or ""
@@ -218,7 +223,9 @@ def main():
         print(f"Publicadas: {n}")
         return 0
     n = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 20
-    borr = borradores(ml, n)
+    previos = json.loads(BORRADOR.read_text(encoding="utf-8")) if BORRADOR.exists() else []
+    nuevos = borradores(ml, n, ya={f["item_id"] for f in previos})
+    borr = previos + nuevos
     BORRADOR.write_text(json.dumps(borr, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"Borradores: {len(borr)} en {BORRADOR.name}")
     return 0
