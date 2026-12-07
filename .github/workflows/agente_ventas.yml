@@ -15,6 +15,9 @@ on:
         type: boolean
         default: true
 
+permissions:
+  contents: write
+
 concurrency:
   group: agente-ventas
   cancel-in-progress: false
@@ -42,6 +45,16 @@ jobs:
             python agente/vuelta.py --simular
           else
             python agente/vuelta.py
+          fi
+      - name: Guardar las órdenes ejecutadas
+        if: always()
+        run: |
+          git config user.name "agente-crafters"
+          git config user.email "agente-crafters@users.noreply.github.com"
+          if ! git diff --quiet -- agente/ordenes.json; then
+            git add agente/ordenes.json
+            git commit -m "agente: órdenes ejecutadas"
+            git pull --rebase --autostash && git push || echo "No se pudo guardar"
           fi
       - name: Limpiar credenciales
         if: always()
