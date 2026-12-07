@@ -124,7 +124,8 @@ def main():
     alta = plan[plan["accion"] == "alta"]
     if len(alta):
         print(f"Descuento promedio de las altas: {alta['descuento'].mean():.1%}")
-    print(plan[plan["accion"] == "no cumple"][["item_id", "motivo"]].to_string(index=False))
+    # El repo es público y sus logs también: no imprimir precios sugeridos.
+    print("No cumplen:", ", ".join(plan[plan["accion"] == "no cumple"]["item_id"]))
 
     if "--aplicar" not in sys.argv or ensayo:
         print("\nSimulación: no se escribió nada.")
@@ -138,7 +139,7 @@ def main():
         print(res["resultado"].value_counts().to_string())
         err = res[res["resultado"] != "OK"]
         for _, f in err.head(20).iterrows():
-            print("ERROR", f["item_id"], f["detalle"])
+            print("ERROR", f["item_id"], str(f["detalle"])[:120])
     return 0
 
 
