@@ -34,7 +34,9 @@ PARA = ["mariano@crafters.com.ar", "agustin@crafters.com.ar"]
 NOMBRES = {"buybox_51": "Bajadas al precio del Buy Box",
            "navidad_88": "Sumadas a NAVIDAD (5%)",
            "relampagos": "Ofertas relámpago (8 al 11/12)",
-           "smart_mosquitero_puerta": "Mosquitero de puerta ($83.978 → $77.838)"}
+           "smart_mosquitero_puerta": "Mosquitero de puerta ($83.978 → $77.838)",
+           "packs_nuevos": "Packs nuevos x2/x3 (antes no existían: cuenta lo que venden)",
+           "faq_fichas": "Fichas con Preguntas frecuentes"}
 
 
 def main():
