@@ -24,6 +24,9 @@ COLS = ["fecha", "accion", "detalle", "resultado", "pendiente"]
 CONFIG = "config_agente"
 COLS_CONFIG = ["clave", "valor"]
 PARA = ["mariano@crafters.com.ar"]
+# Las respuestas de Mariano van a su Gmail: es la casilla que lee la tarea en
+# la nube, que actúa sobre lo que él conteste (07/12/2026).
+RESPONDER_A = ["marianopappalardo+respuestas@gmail.com"]
 
 
 def activo():
@@ -54,7 +57,9 @@ def mail(asunto, html):
     if any(f.get("accion") == clave and str(f.get("fecha", "")).startswith(hoy) for f in leer(200)):
         return False, "ya se mandó hoy"
     import correo
-    ok, det = correo.enviar(f"[Agente CRAFTERS] {asunto}", html, para=PARA)
+    html += ("<p style='color:#666'>Podés responder este mail: Claude lee tu respuesta "
+             "en la próxima vuelta (cada 4 h) y actúa.</p>")
+    ok, det = correo.enviar(f"[Agente CRAFTERS] {asunto}", html, para=PARA, responder_a=RESPONDER_A)
     if ok:
         anotar(clave, "", "enviado")
     return ok, det

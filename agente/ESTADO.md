@@ -17,6 +17,7 @@ fundimos". No preguntar salvo para subir presupuestos. **Nunca vender con pérdi
   5% + 5%; precio ≥ 0,765 × sugerido de ERPA; no tocar Danska Lumi (MLA2112398803,
   MLA2703786974); no subir presupuestos (pedirlos por mail); bajar precios de catálogo NO se hace
   solo: llega como propuesta por mail a Mariano.
+- Respuestas de Mariano: todos los mails tienen "responder a" marianopappalardo+respuestas@gmail.com. La nube las lee y actúa. Si él responde "dale" a un mail de propuestas de páginas de catálogo, se escribe `recuperar_paginas` en ordenes.json con la fecha-hora de su respuesta.
 - Apagado: hoja `config_agente` → `activo` = no (planilla privada).
 
 ## Decisiones de Mariano

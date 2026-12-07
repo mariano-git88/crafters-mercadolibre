@@ -178,7 +178,10 @@ def paso_ordenes(ml):
     agente/ordenes.json. La nube NO tiene credenciales: solo pide. Acá se
     vuelve a validar todo con las reglas fijas. Tipos aceptados:
       {"packs": [{"item": "MLA…", "unidades": 2|3}],
-       "fichas": ["MLA…"]}
+       "fichas": ["MLA…"],
+       "recuperar_paginas": {"aprobado_por_mariano": "fecha-hora de su respuesta",
+                             "items": ["MLA…"]}}   # items vacío = todas las propuestas
+    `recuperar_paginas` solo si Mariano respondió "dale" al mail de propuestas.
     Lo ejecutado se anota en la bitácora y la orden se marca como hecha.
     """
     import json
@@ -225,6 +228,30 @@ def paso_ordenes(ml):
         except Exception as e:  # noqa: BLE001
             res.append(f"{clave} error {str(e)[:80]}")
         hechas.add(clave)
+    # Bajar al precio del Buy Box SOLO lo que Mariano aprobó respondiendo el
+    # mail de propuestas ("dale"). La nube escribe la orden con la fecha de su
+    # respuesta; acá se recalcula si sigue siendo recuperable sin pérdida.
+    pedido = o.get("recuperar_paginas") or {}
+    if pedido and f"paginas:{pedido.get('aprobado_por_mariano')}" not in hechas:
+        import precios_redondeo
+        lista = recuperables(ml)
+        quiere = set(pedido.get("items") or [])
+        hechas_pag = 0
+        for v, t, i, actual, ptw, m in lista:
+            if (quiere and i not in quiere) or hechas_pag >= 20:
+                continue
+            if SIMULAR:
+                res.append(f"página {i} se bajaría (simulado)"); continue
+            nuevo = precios_redondeo.techo(float(ptw))
+            b = ml.get(f"/items/{i}")
+            ok, _ = ml.actualizar_publicacion(i, {"price": nuevo}, {"price": b.get("price")},
+                                              operador="agente-nube",
+                                              nota=f"Buy Box aprobado por Mariano ({pedido.get('aprobado_por_mariano')})")
+            if ok:
+                hechas_pag += 1
+        res.append(f"páginas de catálogo bajadas: {hechas_pag} (aprobado {pedido.get('aprobado_por_mariano')})")
+        if not SIMULAR:
+            hechas.add(f"paginas:{pedido.get('aprobado_por_mariano')}")
     pedidas = [i for i in (o.get("fichas") or []) if f"ficha:{i}" not in hechas][:FICHAS_POR_VUELTA]
     if pedidas and not SIMULAR:
         borr = []
@@ -268,12 +295,14 @@ def paso_estado(ml):
             f"<tr><th>fecha</th><th>acción</th><th>detalle</th><th>resultado</th><th>pendiente</th></tr>{bit}</table>")
     if SIMULAR:
         return "estado: armado (sin mail)"
-    ok, _ = correo.enviar(f"[CRAFTERS estado] {datetime.now():%d/%m %H:%M}", html, para=ESTADO_PARA)
+    ok, _ = correo.enviar(f"[CRAFTERS estado] {datetime.now():%d/%m %H:%M}", html, para=ESTADO_PARA,
+                          responder_a=bitacora.RESPONDER_A)
     return f"estado: mail {'enviado' if ok else 'NO enviado'}"
 
 
-def paso_propuestas(ml):
-    """Páginas de catálogo perdidas que se recuperan sin pérdida. Solo propone."""
+def recuperables(ml):
+    """Páginas de catálogo que vendían, se perdieron y se recuperan sin pérdida
+    y sobre el piso de ERPA: [(ritmo, título, item, precio_actual, precio_para_ganar, margen)]."""
     viejo = (not rent.CACHE_HIST.exists() or
              datetime.now().timestamp() - rent.CACHE_HIST.stat().st_mtime > 12 * 3600)
     ordenes = rent.traer_historico(ml, 90, refrescar=viejo)
@@ -309,6 +338,12 @@ def paso_propuestas(ml):
         if actual and (1 - ptw / actual) > 0.35:
             continue
         filas.append((q / 14, p.get("title", "")[:60], item, actual, ptw, (ptw - pmin) / ptw))
+    return filas
+
+
+def paso_propuestas(ml):
+    """Páginas de catálogo perdidas que se recuperan sin pérdida. Solo propone."""
+    filas = recuperables(ml)
     if not filas:
         return "propuestas: ninguna página recuperable sin pérdida"
     if SIMULAR:
@@ -320,7 +355,8 @@ def paso_propuestas(ml):
         f"{len(filas)} páginas de catálogo para recuperar",
         f"<p>Estas publicaciones vendían y perdieron la página de catálogo. Bajando al precio que "
         f"pide ML <b>no pierden plata</b> y quedan sobre el piso de ERPA (76,5% del sugerido):</p>"
-        f"<ul>{lis}</ul><p>Si te parece, decile a Claude: <b>\"dale recuperar páginas\"</b>.</p>")
+        f"<ul>{lis}</ul><p>Si te parece, <b>respondé este mail con \"dale\"</b> (o \"dale\" y los "
+        f"códigos MLA que quieras) y Claude las baja en la próxima vuelta, revalidando las reglas.</p>")
     return f"propuestas: {len(filas)} páginas; mail {'enviado' if ok else det}"
 
 

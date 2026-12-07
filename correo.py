@@ -56,15 +56,17 @@ def configurado():
                 and cfg.get("smtp_clave"))
 
 
-def _por_resend(cfg, asunto, html, para):
+def _por_resend(cfg, asunto, html, para, responder_a=None):
     import requests
 
+    cuerpo = {"from": cfg["remitente"], "to": para, "subject": asunto, "html": html}
+    if responder_a:
+        cuerpo["reply_to"] = responder_a
     r = requests.post(
         "https://api.resend.com/emails",
         headers={"Authorization": f"Bearer {cfg['api_key']}",
                  "Content-Type": "application/json"},
-        json={"from": cfg["remitente"], "to": para,
-              "subject": asunto, "html": html},
+        json=cuerpo,
         timeout=30)
     if r.status_code >= 300:
         return False, f"Resend HTTP {r.status_code}: {r.text[:300]}"
@@ -87,7 +89,7 @@ def _por_smtp(cfg, asunto, html, para):
     return True, "enviado"
 
 
-def enviar(asunto, html, para=None):
+def enviar(asunto, html, para=None, responder_a=None):
     """
     Manda el mail. Devuelve (ok, detalle).
 
@@ -108,7 +110,7 @@ def enviar(asunto, html, para=None):
         if proveedor == "resend":
             if not cfg.get("api_key"):
                 return False, "Falta api_key para Resend."
-            return _por_resend(cfg, asunto, html, para)
+            return _por_resend(cfg, asunto, html, para, responder_a)
         if proveedor == "smtp":
             faltan = [c for c in ("smtp_host", "smtp_usuario", "smtp_clave")
                       if not cfg.get(c)]
