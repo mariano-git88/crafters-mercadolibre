@@ -34,6 +34,10 @@ fundimos". No preguntar salvo para subir presupuestos. **Nunca vender con pérdi
 - `/products/{id}/items` da 403: el ganador se ve por `price_to_win`.
 - Desde la nube, `api.mercadolibre.com/trends/MLA` y la página de tendencias de ML dan 403/vacío: las tendencias hay que sacarlas de notas (Nubimetrics, MELI Trends) o del agente con credenciales.
 
+- Mariano aprueba las páginas respondiendo "Dale" en el hilo del mail [Agente CRAFTERS]; conviene poner la lista explícita de MLA del mail (no lista vacía) para que no se bajen páginas que no vio.
+- Las fechas de los mails de estado del agente salen en hora UTC del runner (no AR).
+
 ## Registro (una línea por vuelta de la nube, la más nueva abajo)
 - 07/12 — Armado del loop (sesión local de Claude).
 - 07/12 21:45 — Primera vuelta de la nube. Sin respuestas de Mariano y todavía sin mail [CRAFTERS estado]: el código del mail de estado/packs/órdenes entró a main (20:10-20:23) después de la última vuelta del agente (20:03, versión vieja: relámpagos+fichas+propuestas, ok). La próxima vuelta (23:00, vía despertador) es la primera que manda estado. Bucle de stock corriendo normal. Búsqueda web sin datos nuevos de dic-2026. No se pidió nada (sin datos de ventas no hay packs/fichas que elegir mejor que el paso automático). Pendiente: leer el primer [CRAFTERS estado] y el mail de propuestas de páginas.
+- 08/12 09:32 — Mariano respondió "Dale" (07/12 23:32) a las 4 páginas de catálogo: escrita `recuperar_paginas` con MLA3868213880, MLA1274282043, MLA3633602192, MLA2074923878; confirmado por mail en el hilo. Estado: ventas y visitas 7d en baja fuerte, conversión sube; 33 páginas de catálogo perdidas (las otras no son recuperables sin pérdida); mosquitero 130x160 (MLA2080217934) con stock para ~2 días (avisado a Mariano); 5 preguntas sin responder. Web: sin tendencias nuevas de dic-2026. Pendiente: verificar en la bitácora que se bajaron las 4 páginas.
