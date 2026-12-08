@@ -2,7 +2,9 @@
  "nota": "Lo escribe la tarea en la nube (Claude). Lo ejecuta agente/vuelta.py en GitHub Actions, validando las reglas. Solo IDs públicos.",
  "packs": [],
  "fichas": [],
- "hechas": [],
+ "hechas": [
+  "paginas:2026-12-07 23:32 AR"
+ ],
  "recuperar_paginas": {
   "aprobado_por_mariano": "2026-12-07 23:32 AR",
   "items": [
