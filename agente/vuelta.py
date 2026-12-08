@@ -263,11 +263,17 @@ def paso_ordenes(ml):
             desc = (ml.get(f"/items/{i}/description") or {}).get("plain_text", "")
             qa = faq_fichas.preguntas_respondidas(ml, i)
             if b.get("catalog_listing") or faq_fichas.MARCA in desc or len(qa) < 3:
+                motivo = ("es de catálogo" if b.get("catalog_listing") else
+                          "ya tiene preguntas frecuentes" if faq_fichas.MARCA in desc else
+                          f"solo {len(qa)} preguntas respondidas")
+                res.append(f"ficha {i} salteada: {motivo}")
                 hechas.add(f"ficha:{i}"); continue
             r = faq_fichas.redactar(cliente, b["title"], desc, qa)
             fuentes = desc + "\n" + "\n".join(f"P: {q}\nR: {a}" for q, a in qa[:60])
             faq = faq_fichas.verificar(cliente, r.get("faq") or [], fuentes)
-            if len(faq) >= 2:
+            if len(faq) < 2:
+                res.append(f"ficha {i} salteada: {len(faq)} respuestas verificadas")
+            else:
                 borr.append({"item_id": i, "descripcion_anterior": desc, "faq": faq, "aprobada": True,
                              "descripcion_nueva": faq_fichas.componer(desc, faq)})
             hechas.add(f"ficha:{i}")
