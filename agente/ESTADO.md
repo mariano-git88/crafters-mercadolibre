@@ -32,6 +32,8 @@ fundimos". No preguntar salvo para subir presupuestos. **Nunca vender con pérdi
 - Preguntas frecuentes: SIEMPRE con verificación de cita (inventó "mascotas" una vez).
 - Las publicaciones de catálogo no permiten editar la descripción.
 - `/products/{id}/items` da 403: el ganador se ve por `price_to_win`.
+- Desde la nube, `api.mercadolibre.com/trends/MLA` y la página de tendencias de ML dan 403/vacío: las tendencias hay que sacarlas de notas (Nubimetrics, MELI Trends) o del agente con credenciales.
 
 ## Registro (una línea por vuelta de la nube, la más nueva abajo)
 - 07/12 — Armado del loop (sesión local de Claude).
+- 07/12 21:45 — Primera vuelta de la nube. Sin respuestas de Mariano y todavía sin mail [CRAFTERS estado]: el código del mail de estado/packs/órdenes entró a main (20:10-20:23) después de la última vuelta del agente (20:03, versión vieja: relámpagos+fichas+propuestas, ok). La próxima vuelta (23:00, vía despertador) es la primera que manda estado. Bucle de stock corriendo normal. Búsqueda web sin datos nuevos de dic-2026. No se pidió nada (sin datos de ventas no hay packs/fichas que elegir mejor que el paso automático). Pendiente: leer el primer [CRAFTERS estado] y el mail de propuestas de páginas.
