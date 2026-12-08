@@ -1,7 +1,11 @@
 {
  "nota": "Lo escribe la tarea en la nube (Claude). Lo ejecuta agente/vuelta.py en GitHub Actions, validando las reglas. Solo IDs públicos.",
  "packs": [],
- "fichas": [],
+ "fichas": [
+  "MLA1545018183",
+  "MLA876170097",
+  "MLA2471401390"
+ ],
  "hechas": [
   "paginas:2026-12-07 23:32 AR"
  ],
