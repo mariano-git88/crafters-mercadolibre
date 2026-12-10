@@ -232,13 +232,14 @@ def paso_ordenes(ml):
     # mail de propuestas ("dale"). La nube escribe la orden con la fecha de su
     # respuesta; acá se recalcula si sigue siendo recuperable sin pérdida.
     pedido = o.get("recuperar_paginas") or {}
-    if pedido and f"paginas:{pedido.get('aprobado_por_mariano')}" not in hechas:
+    aprob = pedido.get("aprobado_por_mariano")
+    if pedido and f"paginas:{aprob}" not in hechas:
         import precios_redondeo
         lista = recuperables(ml)
         quiere = set(pedido.get("items") or [])
         hechas_pag = 0
         for v, t, i, actual, ptw, m in lista:
-            if (quiere and i not in quiere) or hechas_pag >= 20:
+            if (quiere and i not in quiere) or hechas_pag >= 20 or f"pagina:{aprob}:{i}" in hechas:
                 continue
             if SIMULAR:
                 res.append(f"página {i} se bajaría (simulado)"); continue
@@ -246,12 +247,28 @@ def paso_ordenes(ml):
             b = ml.get(f"/items/{i}")
             ok, _ = ml.actualizar_publicacion(i, {"price": nuevo}, {"price": b.get("price")},
                                               operador="agente-nube",
-                                              nota=f"Buy Box aprobado por Mariano ({pedido.get('aprobado_por_mariano')})")
+                                              nota=f"Buy Box aprobado por Mariano ({aprob})")
             if ok:
                 hechas_pag += 1
-        res.append(f"páginas de catálogo bajadas: {hechas_pag} (aprobado {pedido.get('aprobado_por_mariano')})")
-        if not SIMULAR:
-            hechas.add(f"paginas:{pedido.get('aprobado_por_mariano')}")
+                hechas.add(f"pagina:{aprob}:{i}")
+        res.append(f"páginas de catálogo bajadas: {hechas_pag} (aprobado {aprob})")
+        # Las aprobadas con lista explícita que no estaban recuperables en
+        # esta vuelta (ya ganada, la diferencia no deja margen, bajo el piso
+        # de ERPA o sin ventas suficientes) se reintentan hasta 48 h después
+        # del "dale"; se anota el motivo para que la nube lo vea.
+        en_lista = {x[2] for x in lista}
+        faltan = sorted(i for i in quiere if f"pagina:{aprob}:{i}" not in hechas)
+        for i in faltan:
+            if i not in en_lista:
+                res.append(f"página {i} aprobada pero no recuperable sin pérdida ahora (se reintenta)")
+        try:
+            vence = datetime.strptime(str(aprob)[:16], "%Y-%m-%d %H:%M") + timedelta(hours=48)
+        except ValueError:
+            vence = datetime.min
+        # El runner corre en UTC y la fecha del "dale" está en hora AR (UTC-3).
+        vencida = datetime.utcnow() - timedelta(hours=3) > vence
+        if not SIMULAR and (not faltan or not quiere or vencida):
+            hechas.add(f"paginas:{aprob}")
     pedidas = [i for i in (o.get("fichas") or []) if f"ficha:{i}" not in hechas][:FICHAS_POR_VUELTA]
     if pedidas and not SIMULAR:
         borr = []
