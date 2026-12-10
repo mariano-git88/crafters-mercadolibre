@@ -195,7 +195,11 @@ def paso_ordenes(ml):
     costo = dict(zip(costos["sku"], costos["costo"]))
     sug = lp.mapa_precios()
     res = []
-    for p in (o.get("packs") or [])[:TOPE_PACKS]:
+    # Primero se filtran las ya hechas y después se aplica el tope: si no, al
+    # pasar de TOPE_PACKS pedidos en total los nuevos nunca se ejecutaban.
+    pendientes = [p for p in (o.get("packs") or [])
+                  if f"pack:{p.get('item')}:{p.get('unidades')}" not in hechas]
+    for p in pendientes[:TOPE_PACKS]:
         clave = f"pack:{p.get('item')}:{p.get('unidades')}"
         if clave in hechas or p.get("item") in DANSKA or int(p.get("unidades", 0)) not in (2, 3):
             continue
