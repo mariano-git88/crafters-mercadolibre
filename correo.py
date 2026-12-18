@@ -30,6 +30,12 @@ from email.message import EmailMessage
 
 import almacen
 
+# El remitente (updates.suprabond.ai) solo envía: no tiene MX, así que una
+# respuesta a él rebota (pasó el 17/12 con el mail de relámpagos). Todo mail
+# sale con este Reply-To salvo que el que llama pida otro. Es la casilla que
+# lee la tarea de la nube.
+RESPONDER_A_DEFAULT = ["marianopappalardo+respuestas@gmail.com"]
+
 
 def config():
     """La seccion [correo] de los secrets, o {} si no esta."""
@@ -73,11 +79,13 @@ def _por_resend(cfg, asunto, html, para, responder_a=None):
     return True, r.json().get("id", "")
 
 
-def _por_smtp(cfg, asunto, html, para):
+def _por_smtp(cfg, asunto, html, para, responder_a=None):
     msg = EmailMessage()
     msg["Subject"] = asunto
     msg["From"] = cfg.get("remitente") or cfg["smtp_usuario"]
     msg["To"] = ", ".join(para)
+    if responder_a:
+        msg["Reply-To"] = ", ".join(responder_a)
     msg.set_content("Este reporte se ve mejor en un lector con HTML.")
     msg.add_alternative(html, subtype="html")
 
@@ -105,6 +113,7 @@ def enviar(asunto, html, para=None, responder_a=None):
     if not para:
         return False, "No hay destinatarios configurados en [correo]."
 
+    responder_a = responder_a or RESPONDER_A_DEFAULT
     proveedor = str(cfg.get("proveedor", "resend")).lower()
     try:
         if proveedor == "resend":
@@ -116,7 +125,7 @@ def enviar(asunto, html, para=None, responder_a=None):
                       if not cfg.get(c)]
             if faltan:
                 return False, f"Faltan en [correo]: {', '.join(faltan)}"
-            return _por_smtp(cfg, asunto, html, para)
+            return _por_smtp(cfg, asunto, html, para, responder_a)
         return False, f"Proveedor desconocido: {proveedor}"
     except Exception as e:                     # noqa: BLE001
         return False, f"{type(e).__name__}: {str(e)[:250]}"

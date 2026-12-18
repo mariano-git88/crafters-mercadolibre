@@ -140,7 +140,8 @@ def main():
                 cuerpo = (f"<p>Hay <b>{len(altas)}</b> ofertas relámpago nuevas que cumplen "
                           "las reglas del 07/12 (sin pérdida, piso ERPA ×0,765, stock para "
                           f"45 días). Descuento mediano {altas['descuento'].median():.0%}.</p>"
-                          "<p>Para lanzarlas, decile a Claude <b>\"dale relámpagos\"</b>.</p>")
+                          "<p>No hace falta responder: el agente las lanza solo en su próxima "
+                          "vuelta (cada 3 h, tope 150).</p>")
                 ok, det = correo.enviar(f"Relámpagos: {len(altas)} listas para lanzar",
                                         cuerpo, para=["mariano@crafters.com.ar"])
                 print("Mail enviado." if ok else "Mail NO enviado.")
