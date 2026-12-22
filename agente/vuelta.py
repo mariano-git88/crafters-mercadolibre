@@ -315,8 +315,14 @@ def paso_estado(ml):
     import reporte_diario
     d = reporte_diario.armar(ml)
     filas = bitacora.leer(25)
-    bit = "".join(f"<tr><td>{f.get('fecha')}</td><td>{f.get('accion')}</td><td>{str(f.get('detalle'))[:300]}</td>"
-                  f"<td>{f.get('resultado')}</td><td>{f.get('pendiente')}</td></tr>" for f in filas)
+    from html import escape
+
+    def celda(v, n=300):
+        # Escapar: los errores de ML traen páginas HTML (ej. 410 de nginx) que rompían el mail.
+        return escape(" ".join(str(v if v is not None else "").split())[:n])
+    bit = "".join(f"<tr><td>{celda(f.get('fecha'))}</td><td>{celda(f.get('accion'))}</td>"
+                  f"<td>{celda(f.get('detalle'))}</td><td>{celda(f.get('resultado'))}</td>"
+                  f"<td>{celda(f.get('pendiente'))}</td></tr>" for f in filas)
     html = (reporte_diario.html(d) + "<h3>Bitácora del agente (últimas 25)</h3>"
             "<table border=1 cellpadding=3 style='border-collapse:collapse;font-size:12px'>"
             f"<tr><th>fecha</th><th>acción</th><th>detalle</th><th>resultado</th><th>pendiente</th></tr>{bit}</table>")
@@ -399,7 +405,7 @@ def main():
             res = paso(ml)
             print(f"{nombre}: ok")
         except Exception as e:  # noqa: BLE001
-            res = f"ERROR {type(e).__name__}: {str(e)[:300]}"
+            res = f"ERROR {type(e).__name__}: {' '.join(str(e).split())[:300]}"
             print(f"{nombre}: error")
         if not SIMULAR:
             bitacora.anotar(f"vuelta:{nombre}", res, "ok" if not res.startswith("ERROR") else "error")
