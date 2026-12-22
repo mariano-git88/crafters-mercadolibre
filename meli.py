@@ -461,19 +461,23 @@ class Meli:
             # colgados. Despues de 3 rechazos SEGUIDOS se da por apagado y se
             # va directo de a una por el resto de esta sesion.
             if getattr(self, "_rechazos_multiget", 0) >= 3:
-                filas = self._items_de_a_uno(lote, atributos)
+                filas = self._items_bulk(params, lote, atributos)
             else:
                 try:
                     filas = self.get("/items", **params)
                     self._rechazos_multiget = 0
                 except MeliError as e:
-                    if "ResourceDeprecated" not in str(e):
+                    # 22/12/2026: ML apago el multiget del todo y contesta
+                    # HTTP 410 Gone. Ahi no tiene sentido reintentarlo: se pasa
+                    # directo a de a una por el resto de la sesion.
+                    gone = "HTTP 410" in str(e)
+                    if "ResourceDeprecated" not in str(e) and not gone:
                         raise
                     # ML ya no deja el multiget para este lote (o lo apago del
                     # todo): de a una publicacion, que sigue andando.
-                    self._rechazos_multiget = getattr(
+                    self._rechazos_multiget = 3 if gone else getattr(
                         self, "_rechazos_multiget", 0) + 1
-                    filas = self._items_de_a_uno(lote, atributos)
+                    filas = self._items_bulk(params, lote, atributos)
             for fila in filas:
                 if fila.get("code") == 200:
                     yield fila["body"]
@@ -481,6 +485,32 @@ class Meli:
                     print(f"[meli] AVISO: no se pudo traer {fila.get('body', {}).get('id', '?')} "
                           f"(code {fila.get('code')})")
 
+
+    def _items_bulk(self, params, ids, atributos=None):
+        """
+        Reemplazo oficial del multiget: /items/bulk?ids= (ML lo pide desde
+        oct-2026). Responde lo mismo pero con `status_code` en vez de `code`;
+        se normaliza a {code, body}. Si el bulk tambien falla (o devuelve algo
+        raro), se cae a de a una publicacion por el resto de la sesion.
+        """
+        if not getattr(self, "_bulk_roto", False):
+            try:
+                resp = self.get("/items/bulk", **params)
+                filas = resp if isinstance(resp, list) else resp.get("results")
+                if isinstance(filas, list) and filas:
+                    salida = []
+                    for f in filas:
+                        code = f.get("code", f.get("status_code"))
+                        body = f.get("body") if isinstance(f.get("body"), dict) \
+                            else {"id": f.get("id", "?")}
+                        salida.append({"code": code, "body": body})
+                    if any(f["code"] == 200 for f in salida):
+                        return salida
+                self._bulk_roto = True
+            except MeliError as e:
+                print(f"[meli] AVISO: /items/bulk fallo, sigo de a una: {str(e)[:200]}")
+                self._bulk_roto = True
+        return self._items_de_a_uno(ids, atributos)
 
     def _items_de_a_uno(self, ids, atributos=None):
         """Mismo formato que el multiget ({code, body}), pero con /items/{id}."""
