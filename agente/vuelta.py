@@ -230,7 +230,18 @@ def paso_ordenes(ml):
             else:
                 res.append(f"{clave} creado {nuevo} pero pausado (margen bajo)")
         except Exception as e:  # noqa: BLE001
-            res.append(f"{clave} error {str(e)[:80]}")
+            # El error de ML trae la causa después de un encabezado largo: con
+            # 80 caracteres se cortaba justo antes del motivo. Se guarda más y
+            # se reintenta UNA vez en la vuelta siguiente antes de darla por hecha.
+            txt = str(e)
+            i = txt.find('"message"')
+            motivo = (txt[i:i + 220] if i >= 0 else txt[-220:]).replace("\n", " ")
+            intento = f"intento:{clave}"
+            if intento not in hechas:
+                hechas.add(intento)
+                res.append(f"{clave} error (se reintenta 1 vez) {motivo}")
+                continue
+            res.append(f"{clave} error {motivo}")
         hechas.add(clave)
     # Bajar al precio del Buy Box SOLO lo que Mariano aprobó respondiendo el
     # mail de propuestas ("dale"). La nube escribe la orden con la fecha de su
